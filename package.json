@@ -1,0 +1,33 @@
+{
+  "name": "jspsych-cognitive-experiment",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A reproducible jsPsych cognitive experiment scaffold.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "validate": "npm run format:check && npm run typecheck && npm run test && npm run build"
+  },
+  "engines": {
+    "node": ">=22.12.0",
+    "npm": ">=10"
+  },
+  "dependencies": {
+    "@jspsych/plugin-html-keyboard-response": "2.2.0",
+    "@jspsych/plugin-instructions": "2.1.0",
+    "jspsych": "8.3.0"
+  },
+  "devDependencies": {
+    "prettier": "3.9.6",
+    "typescript": "7.0.2",
+    "vite": "8.2.2",
+    "vitest": "4.1.11"
+  }
+}
