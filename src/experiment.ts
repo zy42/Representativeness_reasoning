@@ -58,9 +58,9 @@ function avatarSvg(avatar: Avatar): string {
   </svg>`;
 }
 
-function avatarCard(avatar: Avatar): string {
+function avatarCard(avatar: Avatar, label = 'Potential partner'): string {
   return `<span class="avatar-card" data-avatar="${avatar.id}">
-    <span class="avatar-kicker">Potential partner</span>
+    <span class="avatar-kicker">${label}</span>
     ${avatarSvg(avatar)}
     <strong>${escapeHtml(avatar.name)}</strong>
   </span>`;
@@ -133,8 +133,8 @@ export async function runExperiment(): Promise<void> {
        <p>You will make repeated decisions with a community of 16 independent avatars.</p>
        <p>Your goal is to earn as many points as possible.</p></div>`,
       `<div class="instructions"><h2>Each round</h2><ol>
-        <li>Commit to <strong>Cooperate</strong> or <strong>Defect</strong>.</li>
-        <li>Choose one of two possible partners.</li>
+        <li>View two possible partners and commit to <strong>Cooperate</strong> or <strong>Defect</strong>.</li>
+        <li>Choose which avatar will be your partner.</li>
         <li>See only the selected partner’s action and both payoffs.</li>
        </ol><p>Partners decide from their own history with you. The unchosen partner does not act and does not update.</p></div>`,
       `<div class="instructions"><h2>Payoffs</h2><div class="payoff-grid">
@@ -161,8 +161,15 @@ export async function runExperiment(): Promise<void> {
 
     timeline.push({
       type: htmlButtonResponse,
-      stimulus: `<div class="decision"><p class="round-label">Round ${trialIndex + 1} of ${trialCount}</p>
-        <h2>Commit to your move</h2><p>Your potential partners have already set their policies.</p></div>`,
+      stimulus: `<div class="decision action-with-partner">
+        <p class="round-label">Round ${trialIndex + 1} of ${trialCount}</p>
+        <div class="decision-pair">
+          <span class="partner-state">${avatarCard(leftAvatar)}</span>
+          <span class="partner-state">${avatarCard(rightAvatar)}</span>
+        </div>
+        <h2>Choose your move</h2>
+        <p>Both avatars have already set their policies for this round.</p>
+      </div>`,
       choices: ['Cooperate', 'Defect'],
       button_html: (choice: string) =>
         `<button class="choice-button choice-${choice.toLowerCase()}">${choice}</button>`,
@@ -176,7 +183,7 @@ export async function runExperiment(): Promise<void> {
     timeline.push({
       type: htmlButtonResponse,
       stimulus:
-        () => `<div class="decision"><p class="round-label">You committed to <strong>${actionLabel(participantAction)}</strong></p>
+        () => `<div class="decision"><p class="round-label">You chose to <strong>${actionLabel(participantAction)}</strong></p>
         <h2>Choose your partner</h2><p>Only the selected partner’s move will be revealed.</p></div>`,
       choices: [avatarCard(leftAvatar), avatarCard(rightAvatar)],
       button_html: (choice: string) => `<button class="avatar-button">${choice}</button>`,
@@ -215,7 +222,6 @@ export async function runExperiment(): Promise<void> {
             <div><div class="you-avatar">YOU</div><strong>You ${actionLabel(participantAction)}</strong><span>+${earned.participant} points</span></div>
             <div>${avatarSvg(selectedAvatar)}<strong>${escapeHtml(selectedAvatar.name)} ${actionLabel(decision.action)}s</strong><span>+${earned.avatar} points</span></div>
           </div>
-          <p class="unchosen-note">${escapeHtml(unchosenAvatar.name)}’s move remains hidden.</p>
         </div>`;
       },
       data: { trial_kind: 'outcome', round: trialIndex + 1 },

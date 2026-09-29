@@ -4,9 +4,9 @@ Status: implementation prototype; preregister and obtain ethics approval before 
 
 ## Trial
 
-1. The participant commits to cooperate or defect.
-2. Two genuinely selectable avatars appear.
-3. The participant chooses one partner.
+1. Two genuinely selectable avatars appear together with Cooperate and Defect buttons.
+2. While both avatars remain visible, the participant commits to cooperate or defect.
+3. The participant chooses one avatar as the interaction partner.
 4. The chosen avatar samples cooperate or defect from its policy and its dyadic history.
 5. Both actions and the Prisoner's Dilemma payoffs are shown.
 6. The unchosen avatar's action remains hidden and its internal state is unchanged.

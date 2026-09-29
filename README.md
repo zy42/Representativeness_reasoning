@@ -1,8 +1,8 @@
 # Counterfactual Trust Game
 
 A browser-based jsPsych 8 Prisoner's Dilemma and partner-choice task. Each round, a participant
-commits to cooperate or defect, chooses one of two avatars, and observes only the selected
-avatar's move and payoff.
+views two avatars while committing to cooperate or defect, chooses one of them as a partner, and
+observes only the selected avatar's move and payoff.
 
 ## Behavioral design
 
