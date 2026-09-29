@@ -1,38 +1,60 @@
 import { describe, expect, it } from 'vitest';
+import {
+  createAvatars,
+  createPairSchedule,
+  initialHistory,
+  intendedAction,
+  payoff,
+  sampleAvatarAction,
+  updateHistory,
+} from './stimuli';
 
-import { createBalancedTrials, scoreResponse, shuffle } from './stimuli';
-
-describe('createBalancedTrials', () => {
-  it('creates equal congruent and incongruent conditions', () => {
-    const trials = createBalancedTrials(3, () => 0.5);
-
-    expect(trials).toHaveLength(12);
-    expect(trials.filter(({ congruency }) => congruency === 'congruent')).toHaveLength(6);
-    expect(trials.filter(({ congruency }) => congruency === 'incongruent')).toHaveLength(6);
-    expect(trials.filter(({ correctKey }) => correctKey === 'f')).toHaveLength(6);
-    expect(trials.filter(({ correctKey }) => correctKey === 'j')).toHaveLength(6);
+describe('four noisy strategies', () => {
+  it('implements AllC, AllD, TFT, and Grim from separate dyadic history', () => {
+    const fresh = initialHistory();
+    const afterCooperation = updateHistory(fresh, 'cooperate', 'defect');
+    const afterDefection = updateHistory(afterCooperation, 'defect', 'cooperate');
+    expect(intendedAction('all_c', afterDefection)).toBe('cooperate');
+    expect(intendedAction('all_d', fresh)).toBe('defect');
+    expect(intendedAction('tit_for_tat', fresh)).toBe('cooperate');
+    expect(intendedAction('tit_for_tat', afterDefection)).toBe('defect');
+    expect(intendedAction('grim_trigger', afterCooperation)).toBe('cooperate');
+    expect(intendedAction('grim_trigger', afterDefection)).toBe('defect');
   });
 
-  it('rejects invalid repetition counts', () => {
-    expect(() => createBalancedTrials(0)).toThrow(RangeError);
-    expect(() => createBalancedTrials(1.5)).toThrow(RangeError);
+  it('turns intention into an avatar-specific noisy probability', () => {
+    const avatar = createAvatars(() => 0.5).find(({ strategy }) => strategy === 'all_c');
+    expect(avatar).toBeDefined();
+    const decision = sampleAvatarAction(avatar!, initialHistory(), () => 0.99);
+    expect(decision.intendedAction).toBe('cooperate');
+    expect(decision.cooperationProbability).toBeCloseTo(1 - avatar!.errorRate);
+    expect(decision.action).toBe('defect');
   });
 });
 
-describe('shuffle', () => {
-  it('does not mutate its input', () => {
-    const input = [1, 2, 3];
-    const output = shuffle(input, () => 0);
+describe('avatar set and schedule', () => {
+  it('creates 16 identities with four avatars in each strategy family', () => {
+    const avatars = createAvatars(() => 0.5);
+    expect(avatars).toHaveLength(16);
+    for (const strategy of ['all_c', 'all_d', 'tit_for_tat', 'grim_trigger']) {
+      expect(avatars.filter((avatar) => avatar.strategy === strategy)).toHaveLength(4);
+    }
+    expect(new Set(avatars.map(({ id }) => id)).size).toBe(16);
+  });
 
-    expect(input).toEqual([1, 2, 3]);
-    expect(output).toEqual([2, 3, 1]);
+  it('uses each avatar once per complete eight-pair scheduling block', () => {
+    const avatars = createAvatars(() => 0.5);
+    const schedule = createPairSchedule(avatars, 8, () => 0.5);
+    expect(schedule).toHaveLength(8);
+    expect(new Set(schedule.flat().map(({ id }) => id)).size).toBe(16);
   });
 });
 
-describe('scoreResponse', () => {
-  it('scores responses case-insensitively and rejects missing responses', () => {
-    expect(scoreResponse('F', 'f')).toBe(true);
-    expect(scoreResponse('j', 'f')).toBe(false);
-    expect(scoreResponse(null, 'f')).toBe(false);
+describe('Prisoner’s Dilemma payoffs', () => {
+  it('uses the standard 5/3/1/0 ordering', () => {
+    expect(payoff('cooperate', 'cooperate').participant).toBe(3);
+    expect(payoff('cooperate', 'defect').participant).toBe(0);
+    expect(payoff('defect', 'cooperate').participant).toBe(5);
+    expect(payoff('defect', 'defect').participant).toBe(1);
   });
 });
