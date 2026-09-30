@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   createAvatars,
-  createPairSchedule,
   initialHistory,
   intendedAction,
   payoff,
   sampleAvatarAction,
+  TwoTrialDelayScheduler,
   updateHistory,
 } from './stimuli';
 
@@ -33,20 +33,68 @@ describe('four noisy strategies', () => {
 });
 
 describe('avatar set and schedule', () => {
-  it('creates 16 identities with four avatars in each strategy family', () => {
+  it('creates 8 identities with two avatars in each strategy family', () => {
     const avatars = createAvatars(() => 0.5);
-    expect(avatars).toHaveLength(16);
+    expect(avatars).toHaveLength(8);
     for (const strategy of ['all_c', 'all_d', 'tit_for_tat', 'grim_trigger']) {
-      expect(avatars.filter((avatar) => avatar.strategy === strategy)).toHaveLength(4);
+      expect(avatars.filter((avatar) => avatar.strategy === strategy)).toHaveLength(2);
     }
-    expect(new Set(avatars.map(({ id }) => id)).size).toBe(16);
+    expect(new Set(avatars.map(({ id }) => id)).size).toBe(8);
   });
 
-  it('uses each avatar once per complete eight-pair scheduling block', () => {
+  it('returns the unchosen avatar after exactly two complete filler trials', () => {
     const avatars = createAvatars(() => 0.5);
-    const schedule = createPairSchedule(avatars, 8, () => 0.5);
-    expect(schedule).toHaveLength(8);
-    expect(new Set(schedule.flat().map(({ id }) => id)).size).toBe(16);
+    const scheduler = new TwoTrialDelayScheduler(avatars, () => 0.25);
+    const source = scheduler.nextPair(1);
+    const target = source.right;
+    scheduler.resolve(source, target);
+
+    const fillerOne = scheduler.nextPair(2);
+    scheduler.resolve(fillerOne, fillerOne.right);
+    const fillerTwo = scheduler.nextPair(3);
+    scheduler.resolve(fillerTwo, fillerTwo.right);
+    const probe = scheduler.nextPair(4);
+
+    expect(source.role).toBe('source');
+    expect(fillerOne.role).toBe('filler');
+    expect(fillerTwo.role).toBe('filler');
+    expect(probe.role).toBe('probe');
+    expect(probe.sourceRound).toBe(1);
+    expect(probe.interveningTrials).toBe(2);
+    expect([probe.left.id, probe.right.id]).toContain(target.id);
+
+    const sourceIds = new Set([source.left.id, source.right.id]);
+    for (const filler of [fillerOne, fillerTwo]) {
+      expect(sourceIds.has(filler.left.id)).toBe(false);
+      expect(sourceIds.has(filler.right.id)).toBe(false);
+    }
+    expect(
+      new Set([fillerOne.left.id, fillerOne.right.id, fillerTwo.left.id, fillerTwo.right.id]).size,
+    ).toBe(4);
+  });
+
+  it('uses each probe as the source of the next delayed probe', () => {
+    const avatars = createAvatars(() => 0.5);
+    const scheduler = new TwoTrialDelayScheduler(avatars, () => 0.75);
+    const source = scheduler.nextPair(1);
+    scheduler.resolve(source, source.left);
+    for (const round of [2, 3]) {
+      const filler = scheduler.nextPair(round);
+      scheduler.resolve(filler, filler.left);
+    }
+    const firstProbe = scheduler.nextPair(4);
+    const nextTarget = firstProbe.left;
+    scheduler.resolve(firstProbe, nextTarget);
+    for (const round of [5, 6]) {
+      const filler = scheduler.nextPair(round);
+      scheduler.resolve(filler, filler.right);
+    }
+    const secondProbe = scheduler.nextPair(7);
+
+    expect(secondProbe.role).toBe('probe');
+    expect(secondProbe.sourceRound).toBe(4);
+    expect(secondProbe.interveningTrials).toBe(2);
+    expect([secondProbe.left.id, secondProbe.right.id]).toContain(nextTarget.id);
   });
 });
 

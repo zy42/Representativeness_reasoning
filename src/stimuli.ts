@@ -27,6 +27,18 @@ export interface AvatarDecision {
   randomDraw: number;
 }
 
+export type ScheduleRole = 'source' | 'filler' | 'probe';
+
+export interface ScheduledAvatarPair {
+  round: number;
+  left: Avatar;
+  right: Avatar;
+  role: ScheduleRole;
+  returningUnchosen?: Avatar;
+  sourceRound?: number;
+  interveningTrials?: number;
+}
+
 export const STRATEGY_LABELS: Record<Strategy, string> = {
   all_c: 'Noisy Always Cooperate',
   all_d: 'Noisy Always Defect',
@@ -34,24 +46,7 @@ export const STRATEGY_LABELS: Record<Strategy, string> = {
   grim_trigger: 'Noisy Grim Trigger',
 };
 
-const NAMES = [
-  'Ari',
-  'Bea',
-  'Cato',
-  'Dara',
-  'Emi',
-  'Finn',
-  'Gia',
-  'Hugo',
-  'Iris',
-  'Juno',
-  'Kian',
-  'Lena',
-  'Miro',
-  'Nia',
-  'Orin',
-  'Pia',
-] as const;
+const NAMES = ['Ari', 'Bea', 'Cato', 'Dara', 'Emi', 'Finn', 'Gia', 'Hugo'] as const;
 const COLORS = [
   '#4866d8',
   '#d35d6e',
@@ -64,7 +59,7 @@ const COLORS = [
 ] as const;
 const ACCENTS = ['#f3c969', '#91d7e3', '#f0a6ca', '#b9e07c'] as const;
 const EMBLEMS = ['●', '◆', '▲', '✦'] as const;
-const ERROR_RATES = [0.08, 0.14, 0.2, 0.26] as const;
+const ERROR_RATES = [0.1, 0.22] as const;
 
 export function shuffle<T>(items: readonly T[], random: () => number = Math.random): T[] {
   const result = [...items];
@@ -78,7 +73,7 @@ export function shuffle<T>(items: readonly T[], random: () => number = Math.rand
 export function createAvatars(random: () => number = Math.random): Avatar[] {
   const strategies = shuffle<Strategy>(
     ['all_c', 'all_d', 'tit_for_tat', 'grim_trigger'].flatMap((strategy) =>
-      Array.from({ length: 4 }, () => strategy as Strategy),
+      Array.from({ length: 2 }, () => strategy as Strategy),
     ),
     random,
   );
@@ -171,20 +166,116 @@ export function payoff(participantAction: Action, avatarAction: Action) {
   return { participant: 1, avatar: 1, outcome: 'mutual_defection' } as const;
 }
 
-export function createPairSchedule(
-  avatars: readonly Avatar[],
-  trialCount: number,
-  random: () => number = Math.random,
-): Array<readonly [Avatar, Avatar]> {
-  if (avatars.length < 2 || !Number.isInteger(trialCount) || trialCount < 1) {
-    throw new RangeError('At least two avatars and a positive integer trial count are required');
-  }
-  const schedule: Array<readonly [Avatar, Avatar]> = [];
-  while (schedule.length < trialCount) {
-    const block = shuffle(avatars, random);
-    for (let index = 0; index < block.length - 1 && schedule.length < trialCount; index += 2) {
-      schedule.push([block[index] as Avatar, block[index + 1] as Avatar]);
+interface PendingProbe {
+  target: Avatar;
+  sourceRound: number;
+  sourcePairIds: Set<string>;
+}
+
+/**
+ * Schedules an unchosen avatar after two complete intervening trials.
+ * A probe trial also seeds the next delayed probe, producing this cycle:
+ * source -> filler -> filler -> probe/source -> filler -> filler -> probe/source.
+ */
+export class TwoTrialDelayScheduler {
+  private pending: PendingProbe | null = null;
+  private fillerUsedIds = new Set<string>();
+  private fillersCompleted = 0;
+  private activePair: ScheduledAvatarPair | null = null;
+
+  constructor(
+    private readonly avatars: readonly Avatar[],
+    private readonly random: () => number = Math.random,
+  ) {
+    if (avatars.length < 8) {
+      throw new RangeError('The two-trial delay schedule requires at least eight avatars');
     }
   }
-  return schedule;
+
+  nextPair(round: number): ScheduledAvatarPair {
+    if (this.activePair !== null) {
+      throw new Error('Resolve the active pair before scheduling another round');
+    }
+
+    if (this.pending === null) {
+      const [left, right] = shuffle(this.avatars, this.random);
+      return this.activate({
+        round,
+        left: left as Avatar,
+        right: right as Avatar,
+        role: 'source',
+      });
+    }
+
+    if (this.fillersCompleted < 2) {
+      const eligible = this.avatars.filter(
+        ({ id }) =>
+          !this.pending?.sourcePairIds.has(id) &&
+          (this.fillersCompleted === 0 || !this.fillerUsedIds.has(id)),
+      );
+      if (eligible.length < 2) {
+        throw new Error('Not enough eligible avatars for a two-trial filler schedule');
+      }
+      const [left, right] = shuffle(eligible, this.random);
+      this.fillerUsedIds.add((left as Avatar).id);
+      this.fillerUsedIds.add((right as Avatar).id);
+      this.fillersCompleted += 1;
+      return this.activate({
+        round,
+        left: left as Avatar,
+        right: right as Avatar,
+        role: 'filler',
+        sourceRound: this.pending.sourceRound,
+      });
+    }
+
+    let comparisonPool = this.avatars.filter(
+      ({ id }) =>
+        id !== this.pending?.target.id &&
+        !this.pending?.sourcePairIds.has(id) &&
+        !this.fillerUsedIds.has(id),
+    );
+    if (comparisonPool.length === 0) {
+      comparisonPool = this.avatars.filter(
+        ({ id }) => id !== this.pending?.target.id && !this.pending?.sourcePairIds.has(id),
+      );
+    }
+    const comparison = shuffle(comparisonPool, this.random)[0] as Avatar | undefined;
+    if (!comparison) {
+      throw new Error('No eligible comparison avatar is available for the delayed probe');
+    }
+    const [left, right] =
+      this.random() < 0.5 ? [this.pending.target, comparison] : [comparison, this.pending.target];
+    return this.activate({
+      round,
+      left,
+      right,
+      role: 'probe',
+      returningUnchosen: this.pending.target,
+      sourceRound: this.pending.sourceRound,
+      interveningTrials: round - this.pending.sourceRound - 1,
+    });
+  }
+
+  resolve(pair: ScheduledAvatarPair, unchosen: Avatar): void {
+    if (this.activePair !== pair) {
+      throw new Error('The resolved pair is not the active scheduled pair');
+    }
+    this.activePair = null;
+
+    if (pair.role === 'filler') return;
+
+    this.pending = {
+      target: unchosen,
+      sourceRound: pair.round,
+      sourcePairIds: new Set([pair.left.id, pair.right.id]),
+    };
+    this.fillersCompleted = 0;
+    this.fillerUsedIds.clear();
+  }
+
+  private activate(pair: ScheduledAvatarPair): ScheduledAvatarPair {
+    this.activePair = pair;
+    return pair;
+  }
 }

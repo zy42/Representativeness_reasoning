@@ -6,7 +6,7 @@ observes only the selected avatar's move and payoff.
 
 ## Behavioral design
 
-The 16 visually distinct avatars are randomly assigned across four policy families, with four
+The eight visually distinct avatars are randomly assigned across four policy families, with two
 avatars per family:
 
 - **Noisy Always Cooperate:** intends to cooperate on every encounter.
@@ -16,10 +16,19 @@ avatars per family:
 - **Noisy Grim Trigger:** cooperates until the participant has defected against that avatar, then
   intends to defect thereafter.
 
-Each family contains avatar-specific error rates of .08, .14, .20, and .26. If an avatar intends
+Each family contains avatar-specific error rates of .10 and .22. If an avatar intends
 to cooperate, its cooperation probability is `1 - errorRate`; otherwise it is `errorRate`.
 Every avatar maintains a separate interaction history. Choosing avatar A never changes avatar B.
 Visual appearance is not mapped systematically to strategy.
+
+The first round seeds a delayed probe. The two avatars from that source round are then withheld for
+two complete filler rounds. On the following probe round, the source round's unchosen avatar
+returns against an eligible comparison avatar. That probe also seeds the next cycle, producing
+`source → filler → filler → probe/source`. The returning avatar's left/right position is randomized.
+
+Before play, participants see all eight avatars together for familiarization. After play, they
+rate all 28 unique avatar pairs on visual similarity. The debrief uses those ratings to construct
+a two-dimensional classical MDS map, with each avatar marked by its chosen/unchosen frequency.
 
 The default session contains 64 rounds. During development, append `?trials=8` (1–128 allowed)
 for a shorter run.
@@ -30,6 +39,15 @@ for a shorter run.
 npm ci
 npm run dev
 ```
+
+With the development server running, open the [local experiment](http://127.0.0.1:5173/).
+For a quicker check, open the [8-round preview](http://127.0.0.1:5173/?trials=8).
+For researcher diagnostics, open the
+[experimenter version](http://127.0.0.1:5173/?experimenter=1), or the
+[8-round experimenter preview](http://127.0.0.1:5173/?experimenter=1&trials=8).
+
+The experimenter version displays cumulative chosen and unchosen avatar lists during every game
+round. Do not use that link for participants.
 
 Use `npm run validate` to check formatting, types, tests, and the production build.
 
